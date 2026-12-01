@@ -13,11 +13,11 @@
 # in between (docs/installation/ocp/README.md, "Upgrading a namespace-only
 # install to 25.7.0"). The AWX has to get the new spec before the new operator
 # starts, for the reason given in awx_to_ascender_prepare.yml, and only an
-# administrator can remove the old operator's cluster-wide objects.
+# administrator can remove the old operator's cluster-wide objects. That holds
+# with k8s_cr_kind: AWX too: keeping the kind skips the move, not the new
+# operator or its postgres upgrade.
 - name: Bring an AWX made by an earlier operator up to the administrator's steps (namespace-only mode)
-  when:
-    - ocp_namespace_only | default(false) | bool
-    - ascender_cr_kind == 'Ascender'
+  when: ocp_namespace_only | default(false) | bool
   block:
     - name: Look for an AWX made by an earlier install (namespace-only mode)
       kubernetes.core.k8s_info:
@@ -56,12 +56,12 @@
     - name: Stop for the administrator's steps (namespace-only mode)
       ansible.builtin.fail:
         msg: >-
-          {{ ASCENDER_NAMESPACE }}/{{ ascender_instance_name }} is still an AWX, made by an
-          operator before 25.7.0. {{ 'The old operator is stopped and the AWX has the new spec. ' if not _ns_new_operator | bool else '' }}Ask
+          {{ ASCENDER_NAMESPACE }}/{{ ascender_instance_name }} is an AWX made by an operator
+          before 25.7.0. {{ 'The old operator is stopped and the AWX has the new spec. ' if not _ns_new_operator | bool else '' }}Ask
           your cluster administrator to
           {{ 'install operator ' ~ ASCENDER_OPERATOR_VERSION ~ ' in the namespace (step 1) and then ' if not _ns_new_operator | bool else '' }}remove
           the old awx-operator-* objects from the namespace, then run the installer again to
-          finish the move. The steps are under "Upgrading a namespace-only install to 25.7.0" in
+          finish the upgrade. The steps are under "Upgrading a namespace-only install to 25.7.0" in
           docs/installation/ocp/README.md.
       when:
         - _ns_awx_exists | bool

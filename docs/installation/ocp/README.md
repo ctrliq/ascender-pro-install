@@ -300,8 +300,10 @@ operator upgrades postgres from 15 to 18 using the old spec's postgres 15 image.
    to the Ascender kind, and applies the Ascender instance.
 
 Ascender is down from step 1 until the end of step 3. Leaving `k8s_cr_kind: AWX` keeps the
-install on the AWX kind and skips the move, but the administrator's steps are still needed for
-25.7.0, because the old operator would otherwise keep running next to the new one.
+install on the AWX kind and skips the move, but not the rest: the same two runs and the same
+administrator's steps are needed, because the AWX still needs the new spec before the new
+operator upgrades its postgres, and the old operator would otherwise keep running next to the
+new one.
 
 Ledger, Proxy, Registry and Reaqt are not covered by this mode, because their OCP installs create
 the namespace, which needs cluster scope (Ledger also creates other cluster-scoped objects), and
