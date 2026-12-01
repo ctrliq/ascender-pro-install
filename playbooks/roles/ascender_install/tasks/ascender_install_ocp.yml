@@ -23,7 +23,7 @@
       kubernetes.core.k8s_info:
         api_version: awx.ansible.com/v1beta1
         kind: AWX
-        name: "{{ ascender_instance_name }}"
+        name: "{{ ascender_instance_name | default('ascender-app') }}"
         namespace: "{{ ASCENDER_NAMESPACE }}"
         verify_ssl: false
       register: _ns_awx_cr
@@ -56,7 +56,7 @@
     - name: Stop for the administrator's steps (namespace-only mode)
       ansible.builtin.fail:
         msg: >-
-          {{ ASCENDER_NAMESPACE }}/{{ ascender_instance_name }} is an AWX made by an operator
+          {{ ASCENDER_NAMESPACE }}/{{ ascender_instance_name | default('ascender-app') }} is an AWX made by an operator
           before 25.7.0. {{ 'The old operator is stopped and the AWX has the new spec. ' if not _ns_new_operator | bool else '' }}Ask
           your cluster administrator to
           {{ 'install operator ' ~ ASCENDER_OPERATOR_VERSION ~ ' in the namespace (step 1) and then ' if not _ns_new_operator | bool else '' }}remove
