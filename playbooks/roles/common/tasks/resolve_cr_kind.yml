@@ -6,11 +6,13 @@
 # rather than aliases, and both name every object they manage from the same
 # deployment_type, so one deployment is managed through one of them, never both.
 #
-# A new install gets the Ascender kind. An install that predates the group keeps
-# the AWX kind, because changing the kind of a running deployment is an
-# ownership swap, which is what the operator's hack/migrate-awx-to-ascender.sh
-# is for rather than a side effect of a playbook run. An operator too old to
-# serve the group gets AWX as well, since the kind would otherwise not exist.
+# A new install gets the Ascender kind. An AWX that still exists keeps the AWX
+# kind, because changing the kind of a running deployment is an ownership swap,
+# which is what the operator's hack/migrate-awx-to-ascender.sh is for. On k3s,
+# ascender_install/tasks/awx_to_ascender.yml runs that swap before this is asked
+# the second time, unless k8s_cr_kind is AWX, so by then there is no AWX left to
+# keep. An operator too old to serve the group gets AWX as well, since the kind
+# would otherwise not exist.
 #
 # Both questions are asked of the CustomResourceDefinition API. That kind always
 # resolves, so an absent CRD comes back as an empty list rather than an error,
