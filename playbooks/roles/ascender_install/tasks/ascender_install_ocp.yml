@@ -8,6 +8,65 @@
     gather_subset:
       - date_time
 
+# In namespace-only mode an administrator installs the operator, so moving an
+# AWX made by an earlier operator takes two runs with the administrator's steps
+# in between (docs/installation/ocp/README.md, "Upgrading a namespace-only
+# install to 25.7.0"). The AWX has to get the new spec before the new operator
+# starts, for the reason given in awx_to_ascender_prepare.yml, and only an
+# administrator can remove the old operator's cluster-wide objects.
+- name: Bring an AWX made by an earlier operator up to the administrator's steps (namespace-only mode)
+  when:
+    - ocp_namespace_only | default(false) | bool
+    - ascender_cr_kind == 'Ascender'
+  block:
+    - name: Look for an AWX made by an earlier install (namespace-only mode)
+      kubernetes.core.k8s_info:
+        api_version: awx.ansible.com/v1beta1
+        kind: AWX
+        name: "{{ ascender_instance_name }}"
+        namespace: "{{ ASCENDER_NAMESPACE }}"
+        verify_ssl: false
+      register: _ns_awx_cr
+      # A user never granted the awx.ansible.com resources has no AWX to move.
+      failed_when: false
+
+    - name: Look for the operator under both of its names (namespace-only mode)
+      kubernetes.core.k8s_info:
+        kind: Deployment
+        name: "{{ item }}"
+        namespace: "{{ ASCENDER_NAMESPACE }}"
+        verify_ssl: false
+      register: _ns_operators
+      loop:
+        - ascender-operator-controller-manager
+        - awx-operator-controller-manager
+
+    - name: Note what the administrator has done so far (namespace-only mode)
+      ansible.builtin.set_fact:
+        _ns_awx_exists: "{{ _ns_awx_cr.resources | default([]) | length > 0 }}"
+        _ns_new_operator: "{{ _ns_operators.results[0].resources | default([]) | length > 0 }}"
+        _ns_old_operator: "{{ _ns_operators.results[1].resources | default([]) | length > 0 }}"
+
+    - name: Give the existing AWX the new spec before the new operator is installed (namespace-only mode)
+      ansible.builtin.include_tasks: awx_to_ascender_prepare.yml
+      when:
+        - _ns_awx_exists | bool
+        - not _ns_new_operator | bool
+
+    - name: Stop for the administrator's steps (namespace-only mode)
+      ansible.builtin.fail:
+        msg: >-
+          {{ ASCENDER_NAMESPACE }}/{{ ascender_instance_name }} is still an AWX, made by an
+          operator before 25.7.0. {{ 'The old operator is stopped and the AWX has the new spec. ' if not _ns_new_operator | bool else '' }}Ask
+          your cluster administrator to
+          {{ 'install operator ' ~ ASCENDER_OPERATOR_VERSION ~ ' in the namespace (step 1) and then ' if not _ns_new_operator | bool else '' }}remove
+          the old awx-operator-* objects from the namespace, then run the installer again to
+          finish the move. The steps are under "Upgrading a namespace-only install to 25.7.0" in
+          docs/installation/ocp/README.md.
+      when:
+        - _ns_awx_exists | bool
+        - (not _ns_new_operator | bool) or (_ns_old_operator | bool)
+
 - name: Check that the Ascender custom resources are reachable (namespace-only mode)
   kubernetes.core.k8s_info:
     api_version: "{{ ascender_cr_api_version | default('awx.ansible.com/v1beta1') }}"
@@ -82,6 +141,10 @@
     - k8s_offline | default(false) | bool
     - not (ocp_namespace_only | default(false) | bool)
 
+- name: Give an install made by an earlier operator the new spec before the new operator sees it
+  ansible.builtin.include_tasks: awx_to_ascender_prepare.yml
+  when: not (ocp_namespace_only | default(false) | bool)
+
 - name: Install Ascender Operator with Kustomize
   kubernetes.core.k8s:
     definition: "{{ lookup('kubernetes.core.kustomize', dir=tmp_dir) }}"
@@ -134,6 +197,17 @@
     wait_sleep: 10
     wait_timeout: 360
     verify_ssl: false
+
+- name: Move an install made by an earlier operator onto the Ascender names
+  ansible.builtin.include_tasks: awx_to_ascender.yml
+
+# Asked again now that the new operator's CRDs are installed and any move is
+# done. The first answer came before either: on a new cluster no Ascender CRD
+# existed yet, and on an upgrade the AWX had not moved yet.
+- name: Resolve the kind again for the deployment manifest
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: resolve_cr_kind
 
 - name: Generate manifest to install ascender-app k8s object with timestamp attached, for purposes of deletion later
   ansible.builtin.template:

@@ -8,11 +8,11 @@
 #
 # A new install gets the Ascender kind. An AWX that still exists keeps the AWX
 # kind, because changing the kind of a running deployment is an ownership swap,
-# which is what the operator's hack/migrate-awx-to-ascender.sh is for. On k3s,
-# ascender_install/tasks/awx_to_ascender.yml runs that swap before this is asked
-# the second time, unless k8s_cr_kind is AWX, so by then there is no AWX left to
-# keep. An operator too old to serve the group gets AWX as well, since the kind
-# would otherwise not exist.
+# which is what the operator's hack/migrate-awx-to-ascender.sh is for.
+# The installer runs that swap, ascender_install/tasks/awx_to_ascender.yml,
+# before this is asked the second time, unless k8s_cr_kind is AWX, so by then
+# there is no AWX left to keep. An operator too old to serve the group gets AWX
+# as well, since the kind would otherwise not exist.
 #
 # Both questions are asked of the CustomResourceDefinition API. That kind always
 # resolves, so an absent CRD comes back as an empty list rather than an error,
