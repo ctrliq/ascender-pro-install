@@ -283,25 +283,19 @@ operator upgrades postgres from 15 to 18 using the old spec's postgres 15 image.
    installer. It stops the old operator, applies the new spec to the existing AWX, and then stops
    and names the administrator's steps.
 2. The administrator updates the role from step 3 to the resources shown there, repeats step 1 at
-   the new version, and removes the old operator's objects from this namespace, along with this
-   namespace's old proxy binding:
+   the new version, and removes the old operator's objects with the script that the installer
+   carries, `playbooks/roles/ascender_install/files/awx-to-ascender/rename-operator-objects.sh`
+   (`hack/rename-operator-objects.sh` in the operator repository):
 
    ```text
-   $ oc -n <namespace> get deployment,serviceaccount,service,role,rolebinding,configmap -o name \
-       | grep '/awx-operator-' | xargs -r oc -n <namespace> delete
-   $ oc delete clusterrolebinding awx-operator-proxy-rolebinding-<namespace> --ignore-not-found
+   $ rename-operator-objects.sh -n <namespace>            # lists what it would delete
+   $ rename-operator-objects.sh -n <namespace> --apply
    ```
 
-   Do not use the operator repository's `hack/rename-operator-objects.sh --apply` for this while
-   another namespace on the cluster is still on an earlier operator. It deletes every cluster-wide
-   object whose name starts with `awx-operator-`, which includes the other namespaces' proxy
-   bindings and the ClusterRoles their operators still use. Once every namespace runs 25.7.0, run
-   it once to remove those leftover cluster-wide objects:
-
-   ```text
-   $ hack/rename-operator-objects.sh -n <namespace>            # lists what it would delete
-   $ hack/rename-operator-objects.sh -n <namespace> --apply
-   ```
+   It removes the namespace's own `awx-operator-*` objects and the namespace's old proxy binding.
+   A cluster-wide `awx-operator-*` object that something else on the cluster still binds, such as
+   the proxy ClusterRole of a namespace still on an earlier operator, is kept, and goes when the
+   script runs for the last namespace that uses it.
 3. The user runs the installer again. It waits for the operator to upgrade postgres, moves the AWX
    to the Ascender kind, and applies the Ascender instance.
 
