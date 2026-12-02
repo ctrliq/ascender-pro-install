@@ -769,15 +769,15 @@ These fields cause the operator to mount volumes, register execution environment
 | Field | AWX source value | Ascender CR value | Why keep Ascender's |
 |---|---|---|---|
 | `image` | Source AWX image | `ghcr.io/ctrliq/ascender` | Different product, different image repo. |
-| `image_version` | not in backup | `25.6.3` | Ascender-specific. |
+| `image_version` | not in backup | `25.7.0` | Ascender-specific. |
 | `redis_image` | Source redis image | `ghcr.io/valkey-io/valkey` | Ascender uses valkey, not redis. |
 | `route_host` | Source AWX hostname | Destination Ascender hostname | DNS-specific. Source hostname would break routing. |
 | `hostname` | not in backup | Destination Ascender hostname | Matches route_host. |
 | `extra_settings` (CSRF) | not in backup | CSRF trusted origins for destination hostname | Tied to hostname. |
 | `admin_user` | `admin` | `admin` | Same. Set by Ascender install. |
-| `control_plane_ee_image` | not in backup | `ghcr.io/ctrliq/ascender-ee:25.6.3` | Ascender-specific. |
+| `control_plane_ee_image` | not in backup | `ghcr.io/ctrliq/ascender-ee:25.7.0` | Ascender-specific. |
 | `init_container_image` | not in backup | `ghcr.io/ctrliq/ascender-ee` | Ascender-specific. |
-| `postgres_image` | not in backup | `quay.io/sclorg/postgresql-15-c9s` | Ascender-specific. |
+| `postgres_image` | not in backup | `quay.io/sclorg/postgresql-18-c9s` | Ascender-specific. |
 | `garbage_collect_secrets` | `false` | `true` | Ascender install set this. Keep. |
 | `image_pull_policy` | `IfNotPresent` | `Always` | Ascender install set this. Keep. |
 
@@ -872,7 +872,7 @@ roles/awx_migrate_ascender/
 ## Troubleshooting
 
 ### pg_restore fails
-pg_restore runs in the background in the postgres pod with Ansible polling for progress. Check the Ansible task output for errors. Common causes: tower.db not at `/restore/awx-prod/tower.db` (restore PVC not mounted), or `awx` database/user doesn't exist. Verify the restore PVC is patched onto the StatefulSet: `oc get statefulset <instance>-postgres-15 -n <namespace> -o jsonpath='{.spec.template.spec.volumes}'`.
+pg_restore runs in the background in the postgres pod with Ansible polling for progress. Check the Ansible task output for errors. Common causes: tower.db not at `/restore/awx-prod/tower.db` (restore PVC not mounted), or the database or user doesn't exist. Verify the restore PVC is patched onto the StatefulSet: `oc get statefulset <instance>-postgres-18 -n <namespace> -o jsonpath='{.spec.template.spec.volumes}'`.
 
 ### "No space left on device" during pg_restore
 Postgres PVC too small. Set `POSTGRES_PVC_SIZE_GB: 100` in ascender-install `custom.config.yml` and reinstall. The 5GB tower.db expands to ~56GB.
@@ -890,13 +890,13 @@ Check migration logs: `oc logs -n <namespace> -l app.kubernetes.io/managed-by=as
 The secret_key patch may have failed. Check the K8s secret: `oc get secret <instance>-secret-key -n <namespace> -o yaml`. The `data.secret_key` should match AWX's value. The secrets are read from the worker pod in the secrets phase and applied via K8s API.
 
 ### Monitoring pg_restore progress
-pg_restore runs in the background with `--verbose`. Ansible polls every `restore_poll_interval` seconds (default 30), showing DB size, active query count, and the last verbose operation. Each poll is a separate task in the AWX job log, so you see live progress like `STATUS=running | db_size=23 GB | active_queries=16 | last=pg_restore: processing data for table "public.main_jobevent_20260330_02"`. DB size growing toward ~56GB is the real progress indicator. For manual monitoring from another terminal:
+pg_restore runs in the background with `--verbose`. Ansible polls every `restore_poll_interval` seconds (default 30), showing DB size, active query count, and the last verbose operation. Each poll is a separate task in the AWX job log, so you see live progress like `STATUS=running | db_size=23 GB | active_queries=16 | last=pg_restore: processing data for table "public.main_jobevent_20260330_02"`. DB size growing toward ~56GB is the real progress indicator. For manual monitoring from another terminal, where `<database>` and `<user>` are the `database` and `username` in `<instance>-postgres-configuration` (`ascender` for an Ascender, `awx` for an AWX):
 ```bash
-watch -n 30 'oc exec <instance>-postgres-15-0 -n <namespace> -- psql -U awx -d awx -c "SELECT pg_size_pretty(pg_database_size('"'"'awx'"'"'));"'
+watch -n 30 'oc exec <instance>-postgres-18-0 -n <namespace> -- psql -U <user> -d <database> -c "SELECT pg_size_pretty(pg_database_size('"'"'<database>'"'"'));"'
 ```
 Check parallel workers (should see up to `-j N` active connections):
 ```bash
-oc exec <instance>-postgres-15-0 -n <namespace> -- psql -U awx -d awx -c "SELECT pid, state, left(query, 80), now() - query_start AS duration FROM pg_stat_activity WHERE datname = 'awx' AND state != 'idle' ORDER BY duration DESC;"
+oc exec <instance>-postgres-18-0 -n <namespace> -- psql -U <user> -d <database> -c "SELECT pid, state, left(query, 80), now() - query_start AS duration FROM pg_stat_activity WHERE datname = '<database>' AND state != 'idle' ORDER BY duration DESC;"
 ```
 
 ### Rerunning from a specific phase

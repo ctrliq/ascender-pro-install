@@ -199,11 +199,11 @@ A cluster administrator does the following once. `<namespace>` is your `ASCENDER
    patches:
      - target:
          kind: ClusterRoleBinding
-         name: awx-operator-proxy-rolebinding
+         name: ascender-operator-proxy-rolebinding
        patch: |-
          - op: replace
            path: /metadata/name
-           value: awx-operator-proxy-rolebinding-<namespace>
+           value: ascender-operator-proxy-rolebinding-<namespace>
    EOF
 
    $ oc apply -k .
@@ -243,13 +243,18 @@ A cluster administrator does the following once. `<namespace>` is your `ASCENDER
        --clusterrole=system:openshift:scc:anyuid --serviceaccount=<namespace>:ascender-app
    ```
 
-3. Let the user manage the Ascender custom resources in the namespace. The resource names below
-   are those of the `awx.ansible.com` group, which operator 25.6.2 serves; if your operator serves
-   a different group, use its matching resources:
+3. Let the user manage the Ascender custom resources in the namespace. Operator 25.7.0 serves them
+   in the `ascender.ansible.com` group. The `awx.ansible.com` resources are needed only to move an
+   install made by an earlier operator (see "Upgrading a namespace-only install to 25.7.0" below),
+   and can be left out of a new install:
 
    ```text
    $ oc -n <namespace> create role ascender-cr-editor --verb=get,list,watch,create,update,patch,delete \
-       --resource=awxs.awx.ansible.com,awxbackups.awx.ansible.com,awxrestores.awx.ansible.com
+       --resource=ascenders.ascender.ansible.com,ascenders.ascender.ansible.com/status \
+       --resource=ascenderbackups.ascender.ansible.com,ascenderrestores.ascender.ansible.com \
+       --resource=ascendermeshingresses.ascender.ansible.com \
+       --resource=awxs.awx.ansible.com,awxbackups.awx.ansible.com,awxrestores.awx.ansible.com \
+       --resource=awxmeshingresses.awx.ansible.com
 
    $ oc -n <namespace> create rolebinding ascender-cr-editor --role=ascender-cr-editor --user=<user>
    ```
@@ -265,6 +270,41 @@ administrator steps: repeat step 1. The CRDs are shared by every namespace on th
 repeat step 1, at the same version, in every namespace that runs an Ascender operator. The
 namespace user can still change and re-apply the Ascender instance.
 
+### Upgrading a namespace-only install to 25.7.0
+
+Operator 25.7.0 renames its own objects from `awx-operator-*` to `ascender-operator-*`, and the
+installer moves an existing install from the `AWX` kind to the `Ascender` kind. In the default mode
+the installer does both in one run. In this mode the administrator installs the operator, so the
+upgrade takes two runs of the installer, with the administrator's steps in between. The order
+matters: the existing AWX has to get the new spec before the new operator starts, or the new
+operator upgrades postgres from 15 to 18 using the old spec's postgres 15 image.
+
+1. The user sets `ASCENDER_OPERATOR_VERSION` to 25.7.0 and `k8s_cr_kind: Ascender`, and runs the
+   installer. It stops the old operator, applies the new spec to the existing AWX, and then stops
+   and names the administrator's steps.
+2. The administrator updates the role from step 3 to the resources shown there, repeats step 1 at
+   the new version, and removes the old operator's objects with the script that the installer
+   carries, `playbooks/roles/ascender_install/files/awx-to-ascender/rename-operator-objects.sh`
+   (`hack/rename-operator-objects.sh` in the operator repository):
+
+   ```text
+   $ rename-operator-objects.sh -n <namespace>            # lists what it would delete
+   $ rename-operator-objects.sh -n <namespace> --apply
+   ```
+
+   It removes the namespace's own `awx-operator-*` objects and the namespace's old proxy binding.
+   A cluster-wide `awx-operator-*` object that something else on the cluster still binds, such as
+   the proxy ClusterRole of a namespace still on an earlier operator, is kept, and goes when the
+   script runs for the last namespace that uses it.
+3. The user runs the installer again. It waits for the operator to upgrade postgres, moves the AWX
+   to the Ascender kind, and applies the Ascender instance.
+
+Ascender is down from step 1 until the end of step 3. Leaving `k8s_cr_kind: AWX` keeps the
+install on the AWX kind and skips the move, but not the rest: the same two runs and the same
+administrator's steps are needed, because the AWX still needs the new spec before the new
+operator upgrades its postgres, and the old operator would otherwise keep running next to the
+new one.
+
 Ledger, Proxy, Registry and Reaqt are not covered by this mode, because their OCP installs create
 the namespace, which needs cluster scope (Ledger also creates other cluster-scoped objects), and
 they are not tested in this mode. The installer refuses to run with `ocp_namespace_only` and any of `LEDGER_INSTALL`, `PROXY_INSTALL`,
@@ -277,7 +317,7 @@ cluster-wide bindings:
 
 ```text
 $ oc delete namespace <namespace>
-$ oc delete clusterrolebinding awx-operator-proxy-rolebinding-<namespace> \
+$ oc delete clusterrolebinding ascender-operator-proxy-rolebinding-<namespace> \
     anyuid-scc-<namespace>-ascender-app-binding
 ```
 

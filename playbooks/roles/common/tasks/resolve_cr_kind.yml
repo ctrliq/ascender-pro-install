@@ -6,11 +6,13 @@
 # rather than aliases, and both name every object they manage from the same
 # deployment_type, so one deployment is managed through one of them, never both.
 #
-# A new install gets the Ascender kind. An install that predates the group keeps
-# the AWX kind, because changing the kind of a running deployment is an
-# ownership swap, which is what the operator's hack/migrate-awx-to-ascender.sh
-# is for rather than a side effect of a playbook run. An operator too old to
-# serve the group gets AWX as well, since the kind would otherwise not exist.
+# A new install gets the Ascender kind. An AWX that still exists keeps the AWX
+# kind, because changing the kind of a running deployment is an ownership swap,
+# which is what the operator's hack/migrate-awx-to-ascender.sh is for.
+# The installer runs that swap, ascender_install/tasks/awx_to_ascender.yml,
+# before this is asked the second time, unless k8s_cr_kind is AWX, so by then
+# there is no AWX left to keep. An operator too old to serve the group gets AWX
+# as well, since the kind would otherwise not exist.
 #
 # Both questions are asked of the CustomResourceDefinition API. That kind always
 # resolves, so an absent CRD comes back as an empty list rather than an error,
@@ -87,6 +89,32 @@
     ascender_mesh_ingress_api_version: "{{ 'awx.ansible.com/v1alpha1' if _use_awx_kind | bool else 'ascender.ansible.com/v1alpha1' }}"
     ascender_deployment_type: "{{ 'awx' if _use_awx_kind | bool else 'ascender' }}"
     ascender_managed_by: "{{ 'awx-operator' if _use_awx_kind | bool else 'ascender-operator' }}"
+
+- name: Look for the operator deployment under both of its names
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ item }}"
+    namespace: "{{ ASCENDER_NAMESPACE }}"
+    verify_ssl: false
+  register: _operator_deployments
+  loop:
+    - ascender-operator-controller-manager
+    - awx-operator-controller-manager
+
+# ascender-operator#54 renames the operator's own objects. Both names exist at
+# once during an upgrade, until the old set is removed, so the new one wins.
+# The old name is used only when it is the only one there: with neither, this
+# run is about to install the operator, and what it installs has the new name.
+# The install tasks wait on that new name directly for the same reason, since
+# this is asked before they apply the operator.
+- name: Name the operator deployment
+  ansible.builtin.set_fact:
+    ascender_operator_deployment: >-
+      {{ 'awx-operator-controller-manager'
+         if ((_operator_deployments.results[0].resources | default([]) | length) == 0
+             and (_operator_deployments.results[1].resources | default([]) | length) > 0)
+         else 'ascender-operator-controller-manager' }}
 
 - name: Report which kind this run will use
   ansible.builtin.debug:
