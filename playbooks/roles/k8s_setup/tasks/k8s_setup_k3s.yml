@@ -47,6 +47,33 @@
     when:
       - ansible_os_family != "Debian"
 
+- name: Add the K3s API server address to its serving certificate
+  when: kube_install
+  become: true
+  block:
+  - name: Create the K3s config drop-in directory
+    ansible.builtin.file:
+      path: /etc/rancher/k3s/config.yaml.d
+      state: directory
+      mode: '0755'
+
+  - name: Write the tls-san drop-in
+    ansible.builtin.copy:
+      dest: /etc/rancher/k3s/config.yaml.d/ascender-tls-san.yaml
+      content: |
+        tls-san:
+          - "{{ k3s_master_node_ip }}"
+      mode: '0644'
+    register: k3s_tls_san
+
+  - name: Restart K3s so an existing cluster serves the new address
+    ansible.builtin.systemd:
+      name: k3s
+      state: restarted
+    when:
+      - k3s_tls_san.changed
+      - "'k3s.service' in services"
+
 - name: Install K3s Online (this may take up to 5 minutes)
   ansible.builtin.shell:
     cmd: set -o pipefail && curl -sfL https://get.k3s.io | sh -
