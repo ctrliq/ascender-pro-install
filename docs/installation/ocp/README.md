@@ -243,9 +243,9 @@ A cluster administrator does the following once. `<namespace>` is your `ASCENDER
        --clusterrole=system:openshift:scc:anyuid --serviceaccount=<namespace>:ascender-app
    ```
 
-3. Let the user manage the Ascender custom resources in the namespace. Operator 25.7.0 serves them
+3. Let the user manage the Ascender custom resources in the namespace. Operator 25.7.1 serves them
    in the `ascender.ansible.com` group. The `awx.ansible.com` resources are needed only to move an
-   install made by an earlier operator (see "Upgrading a namespace-only install to 25.7.0" below),
+   install made by an earlier operator (see "Upgrading a namespace-only install to 25.7.1" below),
    and can be left out of a new install:
 
    ```text
@@ -270,16 +270,16 @@ administrator steps: repeat step 1. The CRDs are shared by every namespace on th
 repeat step 1, at the same version, in every namespace that runs an Ascender operator. The
 namespace user can still change and re-apply the Ascender instance.
 
-### Upgrading a namespace-only install to 25.7.0
+### Upgrading a namespace-only install to 25.7.1
 
-Operator 25.7.0 renames its own objects from `awx-operator-*` to `ascender-operator-*`, and the
+Operator 25.7.1 renames its own objects from `awx-operator-*` to `ascender-operator-*`, and the
 installer moves an existing install from the `AWX` kind to the `Ascender` kind. In the default mode
 the installer does both in one run. In this mode the administrator installs the operator, so the
 upgrade takes two runs of the installer, with the administrator's steps in between. The order
 matters: the existing AWX has to get the new spec before the new operator starts, or the new
 operator upgrades postgres from 15 to 18 using the old spec's postgres 15 image.
 
-1. The user sets `ASCENDER_OPERATOR_VERSION` to 25.7.0 and `k8s_cr_kind: Ascender`, and runs the
+1. The user sets `ASCENDER_OPERATOR_VERSION` to 25.7.1 and `k8s_cr_kind: Ascender`, and runs the
    installer. It stops the old operator, applies the new spec to the existing AWX, and then stops
    and names the administrator's steps.
 2. The administrator updates the role from step 3 to the resources shown there, repeats step 1 at

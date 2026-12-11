@@ -20,4 +20,4 @@ collections:
   - name: community.aws
     version: ">=11.0.0"
   - name: ctrliq.ascender
-    version: "25.7.0"
+    version: "25.7.1"
